@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>用户画像全维度分析看板</title>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            background-color: #f1f5f9;
+            min-height: 100vh;
+            font-family: "SF Pro Display", "Helvetica Neue", Arial, "PingFang SC", sans-serif;
+        }
+        #main-wrapper {
+            position: relative;
+            background-color: #ffffff;
+            width: 800px;
+            border-radius: 12px;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+            border: 1px solid #e2e8f0;
+            overflow: hidden; 
+        }
+        .header-banner {
+            background-color: #111827;
+            padding: 20px 30px;
+            text-align: center;
+            border-bottom: 3px solid #5470c6;
+        }
+        .header-banner h1 {
+            margin: 0;
+            color: #ffffff;
+            font-size: 24px;
+            letter-spacing: 1.5px;
+            font-weight: 700;
+        }
+        .tab-nav {
+            display: flex;
+            background-color: #f8fafc;
+            padding: 10px;
+            gap: 5px;
+            justify-content: center;
+            border-bottom: 1px solid #e2e8f0;
+            flex-wrap: wrap;
+        }
+        .tab-button {
+            padding: 6px 12px;
+            font-size: 12px;
+            border: 1px solid #cbd5e1;
+            background: #fff;
+            border-radius: 4px;
+            cursor: pointer;
+            color: #64748b;
+            transition: all 0.2s;
+        }
+        .tab-button.active {
+            background-color: #5470c6;
+            color: #fff;
+            border-color: #5470c6;
+        }
+        #chart-container {
+            width: 100%; 
+            height: 480px; 
+            padding: 0 10px 10px 10px;
+            box-sizing: border-box;
+        }
+        .export-btn {
+            position: absolute;
+            top: 20px;
+            right: 25px;
+            padding: 6px 12px;
+            background-color: #5470c6;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 11px;
+            font-weight: 600;
+            z-index: 100;
+        }
+    </style>
+</head>
+<body>
+    <div id="main-wrapper">
+        <div class="header-banner">
+            <h1 id="dynamic-title">性别维度分布对比</h1>
+        </div>
+        <div class="tab-nav">
+            <button class="tab-button active" onclick="updateChart('gender')">性别</button>
+            <button class="tab-button" onclick="updateChart('age')">年龄</button>
+            <button class="tab-button" onclick="updateChart('persona')">八大群体</button>
+            <button class="tab-button" onclick="updateChart('region')">地域分布</button>
+            <button class="tab-button" onclick="updateChart('spending')">消费能力</button>
+            <button class="tab-button" onclick="updateChart('life')">人生阶段</button>
+            <button class="tab-button" onclick="updateChart('brand')">手机品牌</button>
+        </div>
+        <button class="export-btn" onclick="exportChart()">导出当前图片</button>
+        <div id="chart-container"></div>
+    </div>
+
+    <script>
+        const chartDom = document.getElementById('chart-container');
+        const myChart = echarts.init(chartDom, null, { renderer: 'canvas', devicePixelRatio: 3 });
+
+        const allData = {
+            gender: { title: '性别维度分布对比', categories: ['男', '女'], base: [51.0, 49.0], game: [82.19, 17.81], star: [60.06, 39.94] },
+            age: { title: '年龄维度分布对比', categories: ['18-24', '25-30', '31-35', '36-40', '41+'], base: [15.2, 28.4, 25.1, 18.3, 13.0], game: [35.6, 42.1, 15.3, 5.2, 1.8], star: [22.4, 33.5, 24.1, 12.0, 8.0] },
+            persona: { title: '八大消费群体分布对比', categories: ['新锐白领', '精致妈妈', '资深中产', '小镇青年', '都市蓝领', 'Z世代', '小镇中老年', '都市银发'], base: [12, 8, 15, 20, 10, 15, 12, 8], game: [22.1, 5.4, 10.2, 25.8, 8.1, 24.3, 4.1, 2.0], star: [15.1, 12.4, 14.2, 18.5, 9.2, 18.1, 9.4, 5.1] },
+            region: { title: '地域分布对比', categories: ['一线', '新一线', '二线', '三线', '四线及以下'], base: [12, 18, 20, 22, 28], game: [18, 25, 24, 18, 15], star: [15, 20, 22, 21, 22] },
+            spending: { title: '预测消费能力分布', categories: ['低', '中', '高', '极高'], base: [25, 45, 20, 10], game: [12, 38, 35, 15], star: [18, 42, 28, 12] },
+            life: { title: '预测人生阶段分布', categories: ['单身', '已婚未育', '已婚有孩'], base: [35, 20, 40], game: [62, 15, 20], star: [45, 18, 32] },
+            brand: { title: '手机品牌价格段分布', categories: ['<1500', '1500-2999', '3000-4999', '5000+'], base: [22, 35, 25, 18], game: [8, 28, 42, 22], star: [12, 32, 38, 18] }
+        };
+
+        function calculateTGI(target, base) {
+            return target.map((v, i) => Math.round((v / base[i]) * 100));
+        }
+
+        function updateChart(dim) {
+            document.querySelectorAll('.tab-button').forEach(btn => {
+                btn.classList.toggle('active', btn.innerText === document.querySelector(`button[onclick="updateChart('${dim}')"]`).innerText);
+            });
+            
+            const data = allData[dim];
+            const isMany = data.categories.length > 6;
+            
+            document.getElementById('dynamic-title').innerText = data.title;
+            const gameTGI = calculateTGI(data.game, data.base);
+            const starTGI = calculateTGI(data.star, data.base);
+
+            const option = {
+                backgroundColor: '#ffffff',
+                legend: {
+                    data: ['游戏用户', '明星IP受众'],
+                    top: 25, 
+                    itemGap: 30, 
+                    icon: 'roundRect',
+                    textStyle: { fontSize: 13, color: '#374151' }
+                },
+                grid: { top: '22%', bottom: isMany ? '18%' : '15%', left: '10%', right: '10%', containLabel: true },
+                xAxis: {
+                    type: 'category',
+                    data: data.categories,
+                    axisTick: { show: false },
+                    axisLine: { lineStyle: { color: '#d1d5db' } },
+                    axisLabel: { 
+                        fontSize: isMany ? 9 : 12, 
+                        fontWeight: 'bold', 
+                        margin: 15, 
+                        color: '#111827',
+                        interval: 0,
+                        rotate: isMany ? 35 : 0 
+                    }
+                },
+                yAxis: [
+                    {
+                        type: 'value',
+                        name: '分布占比 (%)',
+                        nameTextStyle: { fontWeight: 'bold', fontSize: 12, color: '#4b5563', padding: [0, 40, 10, 0] },
+                        max: function(value) {
+                            return Math.ceil(value.max * 1.3 / 5) * 5; 
+                        },
+                        axisLine: { show: true, lineStyle: { color: '#e5e7eb' } },
+                        axisLabel: { formatter: '{value}%', fontSize: 11, color: '#6b7280' },
+                        splitLine: { lineStyle: { type: 'dashed', color: '#f3f4f6' } }
+                    },
+                    {
+                        type: 'value',
+                        name: 'TGI 指数',
+                        nameTextStyle: { fontWeight: 'bold', fontSize: 12, color: '#4b5563', padding: [0, 0, 10, 40] },
+                        min: 0, max: 250, interval: 50,
+                        axisLine: { show: true, lineStyle: { color: '#e5e7eb' } },
+                        axisLabel: { fontSize: 11, color: '#6b7280', formatter: v => v === 100 ? '' : v },
+                        splitLine: { show: false }
+                    }
+                ],
+                series: [
+                    {
+                        name: '游戏用户',
+                        type: 'bar',
+                        barWidth: '24%',
+                        data: data.game,
+                        itemStyle: { color: '#5470c6', borderRadius: [2, 2, 0, 0] },
+                        label: { 
+                            show: true, 
+                            position: 'insideBottom', // 改回底部显示
+                            distance: 5, 
+                            verticalAlign: 'bottom', // 底部对齐确保位置统一
+                            formatter: '{c}%', 
+                            color: '#ffffff', // 深色柱体内部用白色文字
+                            fontSize: isMany ? 8 : 10, 
+                            fontWeight: 'bold' 
+                        }
+                    },
+                    {
+                        name: '明星IP受众',
+                        type: 'bar',
+                        barWidth: '24%',
+                        data: data.star,
+                        itemStyle: { color: '#cbd5e1', borderRadius: [2, 2, 0, 0] },
+                        label: { 
+                            show: true, 
+                            position: 'insideBottom', // 改回底部显示
+                            distance: 5, 
+                            verticalAlign: 'bottom',
+                            formatter: '{c}%', 
+                            color: '#333333', // 浅色柱体内部用深灰色文字
+                            fontSize: isMany ? 8 : 10, 
+                            fontWeight: 'bold' 
+                        }
+                    },
+                    {
+                        name: '游戏TGI',
+                        type: 'custom',
+                        yAxisIndex: 1,
+                        renderItem: (params, api) => {
+                            const point = api.coord([api.value(0), api.value(1)]);
+                            const barGroupWidth = api.size([1, 0])[0];
+                            const x = point[0] - barGroupWidth * 0.14; 
+                            const capsuleWidth = isMany ? Math.min(barGroupWidth * 0.28, 30) : 42;
+                            const capsuleHeight = isMany ? 16 : 20;
+                            return {
+                                type: 'group',
+                                children: [{
+                                    type: 'rect',
+                                    shape: { x: x - capsuleWidth/2, y: point[1] - (capsuleHeight + 15), width: capsuleWidth, height: capsuleHeight, r: 3 },
+                                    style: { fill: '#1e40af' }
+                                }, {
+                                    type: 'text',
+                                    style: { 
+                                        text: api.value(1), 
+                                        fill: '#fff', 
+                                        x: x, 
+                                        y: point[1] - (capsuleHeight/2 + 15), 
+                                        textAlign: 'center', 
+                                        textVerticalAlign: 'middle', 
+                                        fontWeight: 'bold', 
+                                        fontSize: isMany ? 8 : 11 
+                                    }
+                                }]
+                            };
+                        },
+                        data: gameTGI.map((v, i) => [i, v]),
+                        z: 30
+                    },
+                    {
+                        name: '明星TGI',
+                        type: 'custom',
+                        yAxisIndex: 1,
+                        renderItem: (params, api) => {
+                            const point = api.coord([api.value(0), api.value(1)]);
+                            const barGroupWidth = api.size([1, 0])[0];
+                            const x = point[0] + barGroupWidth * 0.14; 
+                            const capsuleWidth = isMany ? Math.min(barGroupWidth * 0.28, 30) : 42;
+                            const capsuleHeight = isMany ? 16 : 20;
+                            return {
+                                type: 'group',
+                                children: [{
+                                    type: 'rect',
+                                    shape: { x: x - capsuleWidth/2, y: point[1] - (capsuleHeight + 15), width: capsuleWidth, height: capsuleHeight, r: 3 },
+                                    style: { fill: '#4b5563' }
+                                }, {
+                                    type: 'text',
+                                    style: { 
+                                        text: api.value(1), 
+                                        fill: '#fff', 
+                                        x: x, 
+                                        y: point[1] - (capsuleHeight/2 + 15), 
+                                        textAlign: 'center', 
+                                        textVerticalAlign: 'middle', 
+                                        fontWeight: 'bold', 
+                                        fontSize: isMany ? 8 : 11 
+                                    }
+                                }]
+                            };
+                        },
+                        data: starTGI.map((v, i) => [i, v]),
+                        z: 30
+                    },
+                    {
+                        type: 'line',
+                        yAxisIndex: 1,
+                        markLine: {
+                            symbol: 'none',
+                            lineStyle: { type: 'dashed', color: '#f97316', width: 1.5 },
+                            data: [{ 
+                                yAxis: 100, 
+                                label: { formatter: 'TGI 100', position: 'end', color: '#ffffff', backgroundColor: '#f97316', padding: [3, 6], borderRadius: 3, fontWeight: 'bold', fontSize: 10 } 
+                            }]
+                        }
+                    }
+                ]
+            };
+            myChart.setOption(option, true);
+        }
+
+        function exportChart() {
+            const imgUrl = myChart.getDataURL({ type: 'png', pixelRatio: 3, backgroundColor: '#fff' });
+            const link = document.createElement('a');
+            link.href = imgUrl;
+            link.download = document.getElementById('dynamic-title').innerText + '.png';
+            link.click();
+        }
+
+        updateChart('gender');
+        window.onresize = () => myChart.resize();
+    </script>
+</body>
+</html>
